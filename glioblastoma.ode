@@ -1,0 +1,119 @@
+# calcium modeling with KCa3.1 channel
+
+# parameters
+# IP3 level
+p IP3=0.5
+
+# KCa channel parameters
+p gkca=200, Kdkca=0.4
+
+# parameters related to ion transfer across cell membrane
+# membrane capacity
+p Cm=0.00314
+# buffering capacity cytoplasm
+p f=0.01
+
+# Ka channel
+p gka=28, Vka=-90
+# Ca channel
+p gca=35, Vca=80
+
+# Na channel
+p Vna=55, gna=172
+
+# leak current
+p VL=-66, gl=2.5
+
+# NCX
+p gncx=0.00015, Vncx=-20, Kncx=1
+
+
+# PMCA pump parameters
+p Vp=0.004, Kp=1.5
+
+# SERCA parameters
+p Ve=0.048, Ke=0.21
+
+# SOCE
+p gso=0.04, Vvsoce= 64, Ks=200
+
+# parameters related to IP3 receptors and ER-cytosol exchange
+p k1=0.2, b=0.001, K=1, na=3, KA=0.4, ni=4
+p kmenos=0.004, kmas=40
+
+# related to volumes ER/cytosol
+p gamma=20 
+
+# functions and fixed quantities
+# voltage-gated channels
+
+alpham(V)=7.5 * exp(0.081 * (V + 39))
+betam(V)=7.5 * exp(-0.066 * (V + 39))
+mi=  alpham(V) / (alpham(V)+ betam(V))
+    
+alphah(V)= 0.6 * exp(-0.089 * (V + 50))
+betah(V)= 0.6 * exp(0.089 * (V + 50))
+h= alphah(V) / (alphah(V) + betah(V))
+
+alphan(V)= 0.85 * exp(0.073 * (V + 38))
+betan(V)= 0.85 * exp(-0.018 * (V + 38))
+nic= alphan(V) / (alphan(V) + betan(V))
+
+
+alphas(V) = 8 / (1 + exp(-0.072 * (V - 5)))
+betas(V) = (0.1 * (V + 8.9)) / (exp(0.2 * (V + 8.9)) - 1)
+si= alphas(V) / (alphas(V) + betas(V))
+
+# currents    
+Ina= gna * mi^3 * h * (V - Vna)
+Ika= gka * nic^4 * (V - Vka)
+Ica= gca * si^2 * (V - Vca)
+Isocc= (gso * (Ks^4 / (Ks^4 + (cerscale*cer)^4)) * (V - Vvsoce))
+# --- KCa channels ---
+Ikca = gkca*(ca^4/(ca^4+Kdkca^4))*(V - Vka)
+Incx= gncx * (ca^2 / (Kncx^2 + ca^2)) * (V - Vncx)
+IL= gl * (V - VL)
+
+# receptor 
+Ra= (1 - ri) * (IP3 / (K + IP3)) * (ca^na / (KA^na + ca^na))
+## fluxes
+Jrel= k1 * (b + Ra) * (cerscale*cer - ca)
+Jserca= Ve * (ca^2 / (Ke^2 + ca^2))
+Jpmca= Vp * (ca^2 / (Kp^2 + ca^2))
+
+## SOCE, current converted to flux with 1.01
+Jsocc= (gso * (Ks^4 / (Ks^4 + (cerscale*cer)^4)) * (V - Vvsoce)) / 1.01
+
+#### helper param to modify CER timescale --- should be 1 for bifurcation diagrams, and 0 for integration
+p taucer=1
+
+## scaling cer to get all variables on similar magnitudes
+p cerscale = 1000
+
+# Equations
+### cytosolic calcium
+dca/dt=1/gamma*Jrel - Jserca+(2*Incx)/1.01 + f*(-Ica/1.01 -Jsocc)-Jpmca
+# ER calcium
+dcer/dt=taucer/cerscale*(gamma * Jserca - Jrel)
+# IP3 inactive receptors
+dri/dt=kmas * ((1 - ri) * (ca^ni / (1 + (ca / KA)^na))) - kmenos * ri
+# voltage
+dV/dt=(-Ina - Ika - Ica - Ikca- Incx - IL - Isocc) / Cm
+
+# initial conditions
+Ca(0)=0.1516
+Cer(0)=0.9239251
+ri(0)=0.8338
+V(0)=-70.7031
+# Ca 0.1088531 Cer 1016.654 ri 0.579169 V=-75.72021 Cac=Ca
+
+#### numerical parameters
+@ total=50000, meth=stiff, bound=2000
+# sliders
+@ s1=ip3, slo1=0, shi1=1
+
+### AUTO parameters
+@ epsu=1e-7, epsl=1e-7, ntst=50, epss=1e-5, nwtn=5, parmax=5, nmax=500, normmax=100000, ds=0.001, dsmin=1e-4, itnw=10
+
+@ xp=t,yp=V
+done
